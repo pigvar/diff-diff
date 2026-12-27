@@ -3237,8 +3237,8 @@ class SunAbraham(BaseEstimator):
             from diff_diff.survey import varying_clusters
 
             # The cells keep analytical standard errors in a bootstrap fit too.
-            # A unit is in one stratum and PSU throughout: fit() refuses survey columns that
-            # vary within units. So all rows of a unit are sampled, or none is.
+            # A unit is in one stratum throughout: fit() refuses a strata or fpc column that
+            # varies within units. So all rows of a unit are sampled, or none is.
             for_cells = varying_clusters(resolved_survey, clusters, needed, False)
             needed = varying_clusters(resolved_survey, clusters, needed, self.n_bootstrap > 0)
         else:
