@@ -284,7 +284,8 @@ class TwoWayFixedEffects(DifferenceInDifferences):
             p-value and confidence interval, with one ``RuntimeWarning``; the
             point estimate is kept. The same holds, with a
             ``UserWarning``, for an estimate whose treated or comparison side rests
-            on one cluster or unit.
+            on one cluster or unit. Fits with replicate weights are not checked for
+            that.
 
         Raises
         ------

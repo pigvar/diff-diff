@@ -462,7 +462,7 @@ class DifferenceInDifferences(BaseEstimator):
             p-value and confidence interval, with one ``RuntimeWarning``; the
             point estimate is kept. The same holds, with a
             ``UserWarning``, when the treated or the comparison side rests on one
-            cluster or unit.
+            cluster or unit. Fits with replicate weights are not checked for that.
 
         Raises
         ------

@@ -995,7 +995,8 @@ class SunAbraham(BaseEstimator):
         setting, an event time or overall ATT that cannot be computed without
         one cluster or unit keeps its estimate and has NaN inference, with a
         warning (for example when all treated observations, or all that reach
-        an event time, are in one cluster).
+        an event time, are in one cluster). Fits with replicate weights are not
+        checked for that.
         If None, clusters at the unit level by default — UNLESS
         ``vcov_type`` is explicitly set to ``"hc2"`` or ``"classical"``,
         in which case the unit auto-cluster is dropped (both are
