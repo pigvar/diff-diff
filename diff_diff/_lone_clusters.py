@@ -60,7 +60,8 @@ class LoneSides:
         Rows without a positive weight do not count.
     unit_effects : np.ndarray, optional
         Unit labels by row, for a fit with unit effects. A unit then counts only if it has
-        both a target and a baseline row; otherwise its own effect absorbs it.
+        both a target and a baseline row; otherwise its own effect absorbs it. Labels of a
+        coarser effect (a state) work too: one with rows of both sides always counts.
     design : ResolvedSurveyDesign, optional
         A cluster that this design fixes (a fully enumerated stratum, for example)
         withholds nothing.
@@ -84,6 +85,14 @@ class LoneSides:
             name: _codes(labels) for name, labels in levels.items()
         } or {"row": np.arange(n)}
         self._unit = None if unit_effects is None else _codes(unit_effects)
+        if self._unit is not None:
+            n_units = int(self._unit.max(initial=-1)) + 1
+            arms = [
+                np.bincount(self._unit[self._used & (self._treated == arm)], minlength=n_units) > 0
+                for arm in (True, False)
+            ]
+            # An effect coarser than the unit, with both sides inside: it absorbs neither.
+            self._mixed = arms[0] & arms[1]
         self._design = design
         self.withheld: Dict[Any, LoneSide] = {}
 
@@ -136,10 +145,13 @@ class LoneSides:
         ``periods`` holds the codes by row and the ones to judge separately.
         """
         groups = self._groups(rows & self._used, target, baseline, reference)
-        codes, wanted = (None, ()) if periods is None else periods
-        # One mask at a time: there can be many periods
-        by_part = ((groups[0] & (codes == p), part) for p in wanted)
-        for group, where in chain(((g, "") for g in groups), by_part):
+        by_part: List[np.ndarray] = []
+        if periods is not None:
+            codes, wanted = periods
+            inside = np.flatnonzero(groups[0] & np.isin(codes, wanted))
+            inside = inside[np.argsort(codes[inside], kind="stable")]
+            by_part = np.split(inside, np.flatnonzero(np.diff(codes[inside])) + 1)
+        for group, where in chain(((g, "") for g in groups), ((g, part) for g in by_part)):
             level = self._single(group)
             if level is not None:
                 self.withheld[label] = LoneSide(side, level, where)
@@ -163,14 +175,19 @@ class LoneSides:
             both = (np.bincount(self._unit[at_target], minlength=n) > 0) & (
                 np.bincount(self._unit[before], minlength=n) > 0
             )
+            both |= self._mixed
             at_target, before = at_target & both[self._unit], before & both[self._unit]
             if at_reference is not None and reference is not None:
                 elsewhere = np.bincount(self._unit[rows & ~reference], minlength=n) > 0
+                elsewhere |= self._mixed
                 at_reference = at_reference & elsewhere[self._unit]
         return [at_target, before if at_reference is None else at_reference]
 
     def _single(self, rows: np.ndarray) -> Optional[str]:
-        """The name of a level on which these rows have one label that varies."""
+        """The name of a level on which these rows (mask or positions) have one label.
+
+        ``None`` if there is no such level, or if the survey design fixes that label.
+        """
         for name, codes in self._levels.items():
             of_rows = codes[rows]
             if len(of_rows) == 0 or (of_rows != of_rows[0]).any():
@@ -227,15 +244,16 @@ def two_by_two(
 ) -> LoneSides:
     """The check of a single treated-by-post effect, under the label ``"overall"``.
 
-    With unit effects the treated side is every unit that is ever treated, so a treatment
-    column that switches on over time is read as well as a group indicator. ``post`` may
+    A treatment column that switches on over time (no treated row at baseline) is read as
+    well as a group indicator: with unit effects its treated side is then every unit that is
+    ever treated. ``post`` may
     have any two values; the lower one is the baseline.
     """
     target = np.asarray(post) != np.min(post)
     effect = (np.asarray(treated, dtype=float) != 0) & target
     used = np.ones(len(effect), dtype=bool) if weights is None else np.asarray(weights) > 0
     side = np.asarray(treated, dtype=float) != 0
-    if unit_effects is not None:
+    if unit_effects is not None and not (side & used & ~target).any():
         units = _codes(unit_effects)
         side = (np.bincount(units, weights=effect & used) > 0)[units]
     lone = LoneSides(side, levels, weights=weights, unit_effects=unit_effects, design=design)

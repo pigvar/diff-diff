@@ -287,6 +287,26 @@ def test_repeated_rows_at_the_reference_do_not_link_periods():
     assert np.isnan(surface.se[~np.asarray(surface.is_reference)]).all()
 
 
+@pytest.mark.parametrize("inference", ["analytical", "wild_bootstrap"])
+@pytest.mark.parametrize("effect", ["absorb", "fixed_effects"])
+def test_state_effects_where_one_state_has_all_comparison_units(effect, inference):
+    """That state also has treated units, which do not make it a treated state."""
+    rng = np.random.default_rng(0)
+    group = np.repeat([0, 1, 2, 3], 6)  # comparison units in A, treated units in A, B, C
+    df = pd.DataFrame({"unit": np.repeat(np.arange(24), 2), "post": np.tile([0, 1], 24)})
+    df["state"] = np.array(list("AABC"))[group[df.unit]]
+    df["d"] = (group[df.unit] > 0).astype(int)
+    df["y"] = rng.normal(size=48) + df.post * df.state.map({"A": 1.0, "B": -0.5, "C": 0.3})
+    est = dict(cluster="state", inference=inference, n_bootstrap=99, seed=1)
+    with pytest.warns(UserWarning, match="comparison side .* single 'state' cluster"):
+        result = did(df, {"unit": "unit", effect: ["state"]}, **est)
+    assert np.isfinite(result.att)
+    assert_nan_inference({k: getattr(result, k) for k in ("se", "t_stat", "p_value", "conf_int")})
+    # with comparison units in B and C too, both sides span three states
+    df["d"] = df.unit % 2
+    assert np.isfinite(did(df, {effect: ["state"]}, **est).se)
+
+
 def test_a_treatment_column_that_switches_on():
     df = make_panel(1, 12)
     df["d"] = df["on"]
@@ -454,6 +474,37 @@ def test_a_cluster_that_the_design_fixes_withholds_nothing(name):
         assert has_se(SURVEY_FITS[name](df, SurveyDesign(**design, lonely_psu="certainty")))
         # "adjust" gives a lone PSU a variance again, whatever the FPC
         assert not has_se(SURVEY_FITS[name](df, SurveyDesign(**design, lonely_psu="adjust")))
+
+
+def test_a_census_counted_in_rows_withholds_nothing():
+    """Without a PSU the variance counts rows: six of six, from three units."""
+    df = make_panel(1, 14, periods=2, start=1)
+    df["s"] = (df.unit > 2).astype(int)
+    design = dict(weights="w", strata="s", fpc="size")
+    for fit in (
+        lambda s: did(df, dict(survey_design=s, unit="unit")),
+        lambda s: twfe(df, dict(survey_design=s), cluster=False),
+        lambda s: event_study(df, dict(survey_design=s, reference_period=0), cluster=False),
+        lambda s: sun_abraham(df, dict(survey_design=s), cluster=False),
+    ):
+        df["size"] = np.where(df.s == 0, 6, 500)
+        assert has_se(fit(SurveyDesign(**design)))
+        df["size"] = 500
+        with pytest.warns(UserWarning):
+            assert not has_se(fit(SurveyDesign(**design)))
+
+
+def test_lpdid_periods_whose_controls_have_no_weight_do_not_count():
+    """Three units enter at 6, where the only control has weight 0; one enters at 3."""
+    entry = np.array([3, 6, 6, 6, 0])
+    df = make_panel(0, 5, periods=9)
+    df["on"] = ((entry[df.unit] > 0) & (df.t >= entry[df.unit])).astype(int)
+    df["w"] = np.where(df.unit == 4, 0.0, 1.0)
+    with pytest.warns(UserWarning, match="treated side of .*horizon 0.* single unit"):
+        result = lpdid(df, dict(survey_design=SurveyDesign(weights="w")), post_window=0)
+    assert np.isfinite(result.att) and np.isnan(result.se)
+    row = result.event_study.set_index("horizon").loc[0]
+    assert np.isfinite(row.coefficient) and np.isnan(row.se)
 
 
 def test_rows_without_weight_do_not_count():

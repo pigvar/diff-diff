@@ -646,7 +646,8 @@ class LPDiD(BaseEstimator):
         treated effects are averaged with weights that do not depend on how many clean
         controls an event time has (``reweight=True``), so one event time with a single
         control is enough. The variance-weighted regression gives such a time little weight.
-        Event times without a treated entry identify nothing and do not count.
+        Event times without a treated entry, or without a clean control, of positive weight
+        identify nothing and do not count.
         """
         units, clusters = (sample[wn[c]].to_numpy() for c in ("_unit", "_cluster"))
         # As codes: labels of different types can compare equal without being the same
@@ -665,10 +666,11 @@ class LPDiD(BaseEstimator):
             weights=weights,
             design=design,
         )
-        entered = treated if weights is None else treated & (np.asarray(weights) > 0)
+        used = np.ones(len(sample), dtype=bool) if weights is None else np.asarray(weights) > 0
+        both = np.intersect1d(periods[used & treated], periods[used & ~treated])
         if np.isfinite(estimate["coefficient"]) and lone.check(
             "it",
-            np.isin(periods, np.unique(periods[entered])),
+            np.isin(periods, both),
             periods=periods if by_period else None,
             part="event period",
         ):

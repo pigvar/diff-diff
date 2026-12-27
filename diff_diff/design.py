@@ -2816,7 +2816,8 @@ def _preflight(
                 return
             n_noiseless += 1
             continue
-        if _is_noiseless_window(frame):
+        told = getattr(result, "_inference_withheld_reason", None) is not None
+        if not told and _is_noiseless_window(frame):
             n_noiseless += 1  # zero variance: NaN inference on a window with no noise
             continue
         if first_error is None:
@@ -3431,7 +3432,8 @@ def _preflight_dates(
                 return
             n_noiseless += 1
             continue
-        if _is_noiseless_window(window):
+        told = getattr(result, "_inference_withheld_reason", None) is not None
+        if not told and _is_noiseless_window(window):
             n_noiseless += 1  # zero variance: NaN inference on a window with no noise
             continue
         if first_error is None:

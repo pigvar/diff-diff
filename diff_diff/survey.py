@@ -3166,8 +3166,9 @@ def varying_clusters(
     from diff_diff.bootstrap_utils import generate_rao_wu_weights
 
     design = resolved_survey
-    if design.psu is None:  # the draws resample units
-        design = replace(design, psu=clusters)
+    if design.psu is None:
+        # The draws resample units; the Taylor variance counts rows, and so does its FPC.
+        design = replace(design, psu=clusters if bootstrap else np.arange(len(clusters)))
     if bootstrap:
         # Every draw changes the weights of every PSU that it resamples.
         design = replace(design, weights=np.ones(len(clusters)))
@@ -3183,8 +3184,8 @@ def varying_clusters(
     varies = layout.adjustment_h > 0
     if design.lonely_psu == "adjust" and layout.singleton_strata is not None:  # whatever the FPC
         varies = varies | layout.singleton_strata
-    first = np.unique(clusters, return_index=True)[1]
-    return [k for k in needed if varies[layout.psu_stratum[layout.psu_codes[first[k]]]]]
+    moved = np.bincount(clusters, weights=varies[layout.psu_stratum[layout.psu_codes]]) > 0
+    return [k for k in needed if moved[k]]
 
 
 def aggregate_to_psu(

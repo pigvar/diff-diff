@@ -157,11 +157,15 @@ accepted or refused is a separate question, answered by `docs/input-contract.md`
     rule; with neither, the row. Under a survey design only the PSU counts, or the unit when the
     design names no PSU, and a PSU that the design fixes (a fully enumerated stratum, or a
     single-PSU stratum unless `lonely_psu="adjust"`) withholds nothing. Rows without a positive
-    weight do not count. Replicate-weight fits are not checked, because the weights do not say
-    what a PSU is.
+    weight do not count. When the design names no PSU and the variance counts rows, a stratum
+    is fully enumerated when all its rows are in the sample. Replicate-weight fits are not
+    checked, because the weights do not say what a PSU is.
+  - All data in one cluster: `DifferenceInDifferences`, `TwoWayFixedEffects` and `SunAbraham`
+    raise `ValueError` ("Need at least 2 clusters"), as before.
   - Baseline: the reference period where all periods are compared with one, otherwise any row of
     the same side outside the target. In a fit with unit effects a unit counts only if it has
-    both a target and a baseline row, since its own effect absorbs it otherwise.
+    both a target and a baseline row, since its own effect absorbs it otherwise. An effect
+    coarser than the unit (a state) with rows of both sides always counts.
   - Periods: `StackedDiD` and `LPDiD(reweight=True)` average effects over sub-experiments or
     event periods with weights that follow the treated counts, so one of them with a single
     comparison unit is enough to withhold the estimate. The default `LPDiD` regression gives
@@ -3523,7 +3527,7 @@ The paper specifies no standard-error formula (Section 1 defers to "standard, we
 9. **Note (clustered CR1 k, nested dummy blocks — 3.9 K_reference):** LPDiD's per-horizon design carries two built-in dummy blocks — the `_event_time` (time-FE) dummies added under `include_time_fe=True` and the inline `drop_first` `absorb=` dummies. The authors' reference recipe ABSORBS the time FE (`feols(... | time, vcov = ~unit)`, `benchmarks/R/generate_lpdid_golden.R`), so both blocks follow the nested convention: when a block is nested in the raw `cluster` (e.g. a time-like cluster for `_event_time`, or an absorb dim coarser than the cluster), its rank is SUBTRACTED from the CR1 factor's `k` via a negative `cluster_k_adjustment`, converging on the same `K_reference` accounting as `feols`/`reghdfe`. Non-nested configs are no-ops (unit clustering leaves `_event_time` non-nested → adjustment 0, preserving bit-identical Rust-lane output). The solve's broad `except (ValueError, ZeroDivisionError)` re-solve re-raises `InvalidClusterKAdjustment` so a contract violation can never degrade to a silent `se=NaN` (`tests/test_variance_conventions.py::TestKReferenceConvergence::test_lpdid_never_swallows_the_contract_raise`). The `t(G-1)` tail reference (Note 1) is unchanged and is, since 3.9, the `df_convention="cluster"` DEFAULT (see Note 1's knob addendum).
 10. **Note (to_dataframe schema, 4.0, [M-093] item 8b):** `to_dataframe(level='event_study')` returns `build_event_study_surface(self).to_dataframe()` - the unified `EVENT_STUDY_SCHEMA` frame (`horizon -1` the `is_reference` row; `n` = observations) - instead of a copy of the native per-horizon frame, which stays available as the `event_study` attribute (it keeps `n_clusters`); a fit with `only_pooled=True` raises `event_study dataframe was not computed`, and a zero-row stored frame raises the builder's absent-surface error (through 3.x it passed through as an empty frame). `'pooled'` is unchanged.
 11. **Note (input contract IC-03, missing outcomes):** a missing outcome (`NaN`, or a missing value in a nullable column) is accepted and treated as unobserved, with a `UserWarning` at entry naming the column and the count. The row is kept: it still supplies treatment status and timing (entry detection, the absorbing check), and it can anchor a long difference `y[t+h] - y[t-1]` that does not use its own outcome. A long difference or integer-`pmd` premean baseline that needs a missing outcome is skipped; `pmd="max"` averages the observed prior outcomes. An infinite outcome is refused with `ValueError` at entry. Known gaps (`n_obs`, `n_treated_units`, `n_control_units` and the `only_event` `n_clusters` count units or rows with no observed outcome) are tracked in `TODO.md` (IC-03, slice 2b).
-12. **Note (one cluster or unit on a side):** a horizon or pooled window whose treated entries, or whose clean controls at the event periods with treated entries, are a single unit or cluster keeps its estimate and has NaN inference, with one warning per fit. With `reweight=True` (regression adjustment included) one event period with a single clean control is enough; see "Numerical conventions (all estimators)" for the rule and the measurements.
+12. **Note (one cluster or unit on a side):** a horizon or pooled window whose treated entries, or whose clean controls, are a single unit or cluster keeps its estimate and has NaN inference, with one warning per fit. Only event periods with both treated entries and clean controls of positive weight count, since the others identify nothing. With `reweight=True` (regression adjustment included) one event period with a single clean control is enough; see "Numerical conventions (all estimators)" for the rule and the measurements.
 
 ### Implementation Checklist
 
