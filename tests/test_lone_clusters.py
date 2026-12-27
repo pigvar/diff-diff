@@ -494,6 +494,36 @@ def test_a_census_counted_in_rows_withholds_nothing():
             assert not has_se(fit(SurveyDesign(**design)))
 
 
+def test_only_the_rows_of_the_side_decide_whether_it_varies():
+    """The only treated unit after treatment is in a census there, but sampled before."""
+    df = make_panel(5, 12, periods=2, start=1)
+    df = df[~((df.d == 1) & (df.unit > 0) & (df.post == 1))]
+    df = pd.concat([df, df[(df.unit == 0) & (df.post == 1)].assign(y=1.5)])
+    census = (df.d == 1) & (df.post == 1)
+    df["s"] = (~census).astype(int)
+    df["size"] = np.where(census, 2, 500)
+    survey = SurveyDesign(weights="w", strata="s", fpc="size")
+    assert has_se(did(df, dict(unit="unit", survey_design=survey)))
+    df["size"] = 500
+    with pytest.warns(UserWarning, match="treated side"):
+        assert not has_se(did(df, dict(unit="unit", survey_design=survey)))
+
+
+@pytest.mark.parametrize("fit", [did, twfe, event_study, sun_abraham])
+def test_conley_with_one_cluster_label_for_all_rows(fit):
+    """The label limits no pair of rows, so the fit is the one without it."""
+    more = {did: dict(unit="unit", time="t"), twfe: dict(time="t")}.get(fit)
+    df = make_panel(8, 8)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        same = fit(df, more, cluster="one", **CONLEY)
+        plain = fit(df, more, **CONLEY)
+    np.testing.assert_allclose(rows_of(same), rows_of(plain), rtol=1e-12)
+    assert np.isfinite(rows_of(plain)).all()
+    with pytest.warns(UserWarning, match="single unit|'unit' clusters"):
+        assert not has_se(fit(make_panel(1, 12), more, cluster="one", **CONLEY))
+
+
 def test_lpdid_periods_whose_controls_have_no_weight_do_not_count():
     """Three units enter at 6, where the only control has weight 0; one enters at 3."""
     entry = np.array([3, 6, 6, 6, 0])

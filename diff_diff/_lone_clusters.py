@@ -94,6 +94,7 @@ class LoneSides:
             # An effect coarser than the unit, with both sides inside: it absorbs neither.
             self._mixed = arms[0] & arms[1]
         self._design = design
+        self._varies: Optional[np.ndarray] = None  # by row, once a side needs it
         self.withheld: Dict[Any, LoneSide] = {}
 
     def check(
@@ -193,9 +194,11 @@ class LoneSides:
             if len(of_rows) == 0 or (of_rows != of_rows[0]).any():
                 continue
             if self._design is not None:
-                from diff_diff.survey import varying_clusters
+                if self._varies is None:
+                    from diff_diff.survey import rows_that_vary
 
-                if not varying_clusters(self._design, codes, [int(of_rows[0])], False):
+                    self._varies = rows_that_vary(self._design)
+                if not self._varies[rows].any():
                     continue
             return name
         return None
@@ -267,12 +270,16 @@ def sampling_levels(
     cluster: Optional[Tuple[str, Any]] = None,
     psu: Optional[Any] = None,
     survey: bool = False,
+    conley: bool = False,
 ) -> Dict[str, Any]:
     """The ``levels`` of :class:`LoneSides` for a fit.
 
     Under a survey design the PSU alone counts, or the unit when there is none.
-    ``unit`` and ``cluster`` are (column name, labels).
+    ``unit`` and ``cluster`` are (column name, labels). A Conley variance (``conley``) uses
+    the cluster only to limit which pairs count, so one label for all rows changes nothing.
     """
+    if conley and cluster is not None and pd.Series(cluster[1]).nunique(dropna=False) == 1:
+        cluster = None
     if survey and psu is not None:
         return {"sampled cluster (PSU)": psu}
     levels: Dict[str, Any] = {}

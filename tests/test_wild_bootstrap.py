@@ -1895,8 +1895,12 @@ class TestAbsorbedEffects:
         f = pd.DataFrame({"cl": np.repeat(np.arange(8), 10), "post": np.tile([0, 1], 40)})
         f["tr"] = rng.integers(0, 2, 80)
         f["y"] = f["tr"] * f["post"] + rng.normal(size=80)
-        res = _quiet_fit(_wild(TwoWayFixedEffects, cluster="cl"), f, unit="post")
+        f["half"] = np.repeat(np.tile([0, 1], 8), 5)
+        res = _quiet_fit(_wild(TwoWayFixedEffects, cluster="cl"), f, unit="half")
         assert np.isfinite([res.se, res.p_value, *res.conf_int]).all()
+        # Only one "unit" is then observed after treatment (#1133)
+        res = _quiet_fit(_wild(TwoWayFixedEffects, cluster="cl"), f, unit="post")
+        assert np.isfinite(res.att) and np.isnan([res.se, res.p_value, *res.conf_int]).all()
 
     def test_absorbed_treatment(self):
         """An unidentified effect keeps its outcome: an error in TWFE, NaN in DiD."""

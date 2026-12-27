@@ -2137,7 +2137,10 @@ class SunAbraham(BaseEstimator):
                     np.asarray(_psu)
                 )[0]
             elif resolved_survey is None and cluster_var is not None:
-                _named[cluster_var] = pd.factorize(df_reg[cluster_var])[0]
+                _cluster_codes = pd.factorize(df_reg[cluster_var])[0]
+                # Conley only limits its pairs to a cluster: one for all rows is no limit.
+                if self.vcov_type != "conley" or _cluster_codes.any():
+                    _named[cluster_var] = _cluster_codes
             # What rests on one unit rests on its cluster, unless clusters split units.
             if not any(_nested(_unit_codes, codes) for codes in _named.values()) and _psu is None:
                 _named[unit] = _unit_codes

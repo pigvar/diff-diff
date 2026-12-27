@@ -161,7 +161,8 @@ accepted or refused is a separate question, answered by `docs/input-contract.md`
     is fully enumerated when all its rows are in the sample. Replicate-weight fits are not
     checked, because the weights do not say what a PSU is.
   - All data in one cluster: `DifferenceInDifferences`, `TwoWayFixedEffects` and `SunAbraham`
-    raise `ValueError` ("Need at least 2 clusters"), as before.
+    raise `ValueError` ("Need at least 2 clusters"), as before. With `vcov_type="conley"` the
+    column only limits which pairs of rows count, so one label for all rows changes nothing.
   - Baseline: the reference period where all periods are compared with one, otherwise any row of
     the same side outside the target. In a fit with unit effects a unit counts only if it has
     both a target and a baseline row, since its own effect absorbs it otherwise. An effect

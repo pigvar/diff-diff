@@ -1043,6 +1043,7 @@ class TwoWayFixedEffects(DifferenceInDifferences):
                 cluster=(user_cluster, data[user_cluster]) if user_cluster is not None else None,
                 psu=getattr(resolved_survey, "psu", None),
                 survey=resolved_survey is not None,
+                conley=self.vcov_type == "conley",
             ),
             weights=survey_weights,
             unit_effects=data[unit],
