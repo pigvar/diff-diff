@@ -303,7 +303,8 @@ def _basic_fit_kwargs(
     n_periods: int,
     treatment_period: int,
 ) -> Dict[str, Any]:
-    return dict(outcome="outcome", treatment="treated", post="post")
+    # unit= is for the check that neither side is a single unit.
+    return dict(outcome="outcome", treatment="treated", post="post", unit="unit")
 
 
 def _twfe_fit_kwargs(
@@ -432,6 +433,7 @@ def _survey_basic_fit_kwargs(
         outcome="outcome",
         treatment="ever_treated",
         post="post",
+        unit="unit",
         survey_design=survey_config._build_survey_design(),
     )
 
@@ -1154,7 +1156,7 @@ class SimulationPowerResults(Diagnostic):
     n_simulation_failures : int
         Number of simulations at the primary effect size whose `estimator.fit`
         (or result extraction) raised an exception, or whose standard error
-        was withheld as float64 rounding residue, and was skipped. Lets
+        was withheld (see :func:`simulate_power`), and was skipped. Lets
         callers programmatically detect fragile DGP/estimator pairings; a
         proportional warning is also emitted above a 10% failure rate.
     effect_sizes : List[float]
@@ -2132,8 +2134,9 @@ def simulate_power(
     3. Repeat n_simulations times
     4. Power = fraction of simulations where p-value < alpha
 
-    A replicate whose standard error the estimator withheld as float64
-    rounding residue (no noise, e.g. ``sigma=0``) has no usable p-value and
+    A replicate whose standard error the estimator withheld (rounding residue
+    of data without noise, e.g. ``sigma=0``, or one cluster or unit on the
+    treated or comparison side) has no usable p-value and
     counts as a failed simulation; ``RuntimeError`` is raised when every
     replicate fails. A NaN p-value for another reason, such as a standard
     error of exactly 0, counts as a non-rejection. This check reads the headline
@@ -2516,7 +2519,12 @@ def simulate_power(
                 # The flag describes the headline ATT; a custom extractor may
                 # score another statistic and decides for itself.
                 if result_extractor is None and getattr(result, "_headline_se_withheld", False):
-                    raise ValueError("standard error at the rounding level of the outcome")
+                    reason = getattr(result, "_inference_withheld_reason", None)
+                    raise ValueError(
+                        "standard error at the rounding level of the outcome"
+                        if reason is None
+                        else f"inference withheld: {reason}"
+                    )
 
                 # --- Extract results ---
                 if result_extractor is not None:
@@ -2915,7 +2923,7 @@ def simulate_mde(
     ------
     RuntimeError
         If every replicate of a search step fails, including replicates whose
-        standard error is only rounding residue (see :func:`simulate_power`).
+        standard error is withheld (see :func:`simulate_power`).
 
     Examples
     --------
@@ -3145,7 +3153,7 @@ def simulate_sample_size(
     ------
     RuntimeError
         If every replicate of a search step fails, including replicates whose
-        standard error is only rounding residue (see :func:`simulate_power`).
+        standard error is withheld (see :func:`simulate_power`).
 
     Examples
     --------
